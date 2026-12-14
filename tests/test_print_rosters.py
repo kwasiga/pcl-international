@@ -59,8 +59,8 @@ class PrintRostersTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             await self.run_command(),
             [
-                "**<@&2> — 1 player**\n1. <@101>",
-                "**<@&1> — 2 players**\n1. <@101>\n2. <@100>",
+                "**<@&2> — 1 player**\n1. Alpha — <@101>",
+                "**<@&1> — 2 players**\n1. Alpha — <@101>\n2. Zulu — <@100>",
             ],
         )
         self.staff.assert_awaited_once_with(self.cog.db, self.i.user, admin=False)
@@ -78,6 +78,15 @@ class PrintRostersTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             await self.run_command("2"), ["**<@&2> — 0 players**\nNo players assigned."]
         )
+
+    async def test_names_remain_readable_without_resolving_mentions_and_escape_formatting(self):
+        self.player(100, (1,), "**Captain**\n@everyone <@123456789012345678>")
+        messages = await self.run_command("1")
+        self.assertIn(
+            "1. \\*\\*Captain\\*\\* @\u200beveryone <@\u200b123456789012345678> — <@100>",
+            messages[0],
+        )
+        self.assertNotIn("@everyone", messages[0])
 
     async def test_non_admin_cannot_query_or_post(self):
         self.staff.side_effect = RuleError("This command requires the designated admin role")
@@ -104,7 +113,10 @@ class PrintRostersTests(unittest.IsolatedAsyncioTestCase):
         self.guild.channel.send.assert_not_awaited()
 
     async def test_loads_incomplete_cache_and_splits_long_rosters_without_losing_players(self):
-        members = [self.player(100000000000000000 + n, (1,)) for n in range(180)]
+        members = [
+            self.player(100000000000000000 + n, (1,), "A long player name " + "x" * 14)
+            for n in range(180)
+        ]
         self.guild.chunked = False
         self.guild.members.clear()
         self.guild.chunk = AsyncMock(return_value=members)
@@ -117,7 +129,7 @@ class PrintRostersTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(message.startswith("**<@&1> — 180 players**"))
         for member in members:
             self.assertEqual(text.count(f"<@{member.id}>"), 1)
-        self.assertIn(f"180. <@{members[-1].id}>", text)
+        self.assertIn(f"180. {members[-1].display_name} — <@{members[-1].id}>", text)
 
     async def test_missing_countries_and_missing_channel_permissions_do_not_post(self):
         self.engine.role_ids.return_value = set()

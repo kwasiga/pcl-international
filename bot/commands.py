@@ -561,7 +561,11 @@ class StaffCommands(commands.Cog):
             label = "player" if len(roster) == 1 else "players"
             heading = f"**<@&{role.id}> — {len(roster)} {label}**"
             text = heading
-            lines = [f"{n}. <@{member.id}>" for n, member in enumerate(roster, 1)]
+            lines = []
+            for n, member in enumerate(roster, 1):
+                name = member.display_name.replace("\n", " ").replace("\r", " ")
+                name = discord.utils.escape_markdown(discord.utils.escape_mentions(name))
+                lines.append(f"{n}. {name} — <@{member.id}>")
             for line in lines or ["No players assigned."]:
                 if len(text) + len(line) + 1 > 1900:
                     await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
