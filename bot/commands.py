@@ -512,6 +512,77 @@ class StaffCommands(commands.Cog):
         ]
 
     @app_commands.command(
+        name="print-rosters", description="Admin: post all country rosters or one selected country"
+    )
+    @app_commands.guild_only()
+    @app_commands.describe(country="Choose a country, or leave blank to print every country")
+    async def print_rosters(self, i: discord.Interaction, country: str | None = None):
+        if i.guild is None:
+            raise RuleError("Use this command inside your Discord server.")
+        await self.check(i)
+        async with self.db.pool.acquire() as con:
+            await self.engine.config(con, i.guild_id, allow_reset=True, allow_paused=True)
+            configured = await self.engine.role_ids(con, i.guild_id, "country", True)
+        countries = [role for rid in configured if (role := i.guild.get_role(rid)) is not None]
+        if country is not None:
+            try:
+                country_id = int(country)
+            except ValueError:
+                raise RuleError(
+                    "Choose a country from the configured national team list."
+                ) from None
+            countries = [role for role in countries if role.id == country_id]
+            if not countries:
+                raise RuleError("Choose a country from the configured national team list.")
+        if not countries:
+            raise RuleError("No national teams configured. Add country roles in /setup.")
+        channel = i.channel
+        if channel is None:
+            raise RuleError("Use this command in a channel where the bot can send messages.")
+        permissions = channel.permissions_for(i.guild.me)
+        can_send = (
+            permissions.send_messages_in_threads
+            if isinstance(channel, discord.Thread)
+            else permissions.send_messages
+        )
+        if not permissions.view_channel or not can_send:
+            raise RuleError("The bot needs View Channel and Send Messages in this channel.")
+        members = i.guild.members if i.guild.chunked else await i.guild.chunk()
+        players = {role.id: {} for role in countries}
+        for member in members:
+            if member.bot:
+                continue
+            for cid in {role.id for role in member.roles} & players.keys():
+                players[cid][member.id] = member
+        for role in sorted(countries, key=lambda r: (r.name.casefold(), r.id)):
+            roster = sorted(
+                players[role.id].values(), key=lambda m: (m.display_name.casefold(), m.id)
+            )
+            label = "player" if len(roster) == 1 else "players"
+            heading = f"**<@&{role.id}> — {len(roster)} {label}**"
+            text = heading
+            lines = [f"{n}. <@{member.id}>" for n, member in enumerate(roster, 1)]
+            for line in lines or ["No players assigned."]:
+                if len(text) + len(line) + 1 > 1900:
+                    await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+                    text = heading + " (continued)"
+                text += "\n" + line
+            await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+        await i.followup.send(
+            f"Printed rosters for **{len(countries)}** countries in this channel.", ephemeral=True
+        )
+
+    @print_rosters.autocomplete("country")
+    async def print_rosters_countries(self, i: discord.Interaction, current: str):
+        if i.guild is None:
+            return []
+        try:
+            await require_staff(self.db, i.user)
+        except RuleError:
+            return []
+        return await self.roster_countries(i, current)
+
+    @app_commands.command(
         name="country-counts", description="Show current player counts for each configured country"
     )
     @app_commands.guild_only()

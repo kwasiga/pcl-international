@@ -159,6 +159,7 @@ class UITests(unittest.IsolatedAsyncioTestCase):
                     "unban",
                     "respin",
                     "roster",
+                    "print-rosters",
                     "country-counts",
                     "goalkeepers",
                     "history",
@@ -180,6 +181,12 @@ class UITests(unittest.IsolatedAsyncioTestCase):
                 elif command.name == "roster":
                     self.assertEqual(data["options"][0]["type"], 3)
                     self.assertTrue(data["options"][0]["autocomplete"])
+                elif command.name == "print-rosters":
+                    country = data["options"][0]
+                    self.assertEqual(country["name"], "country")
+                    self.assertEqual(country["type"], 3)
+                    self.assertFalse(country["required"])
+                    self.assertTrue(country["autocomplete"])
                 elif command.name == "unban":
                     self.assertEqual(data["options"][0]["type"], 3)
                     self.assertTrue(data["options"][0]["autocomplete"])
